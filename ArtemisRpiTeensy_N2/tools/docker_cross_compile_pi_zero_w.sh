@@ -13,6 +13,7 @@ SYNC_SYSROOT="auto"
 BUILD_IMAGE="auto"
 CLEAN="false"
 LOCAL_ONLY="false"
+CDR_TCP="false"
 
 usage() {
   cat <<'EOF'
@@ -51,6 +52,7 @@ Options:
   --clean               Refresh sysroot, image, venv, and F Prime build cache
   --skip-sync           Reuse an existing sysroot without rsync
   --skip-image-build    Reuse the existing Docker image tag
+  --cdr-tcp             Select CDR TCP ON and local Yamcs OFF; reconfigure cache
   --local-only          Build + verify locally only (skip SSH deploy/smoke)
   -h, --help            Show this help text
 EOF
@@ -80,6 +82,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-image-build)
       BUILD_IMAGE="false"
+      shift
+      ;;
+    --cdr-tcp)
+      CDR_TCP="true"
       shift
       ;;
     --local-only)
@@ -204,9 +210,18 @@ fi
 export ARM_TOOLS_PATH=/usr
 
 cd "$ROOT_DIR"
-if [[ "${CLEAN_BUILD:-false}" == "true" || ! -d "$BUILD_DIR" ]]; then
+CDR_RECONFIGURE="false"
+EXPECTED_CDR=OFF
+if [[ "${CDR_TCP:-false}" == "true" ]]; then
+  EXPECTED_CDR=ON
+fi
+if ! grep -qx "NEUTRON2_CDR_TCP:BOOL=$EXPECTED_CDR" "$BUILD_DIR/CMakeCache.txt" 2>/dev/null ||
+   ! grep -qx 'NEUTRON2_LOCAL_YAMCS:BOOL=OFF' "$BUILD_DIR/CMakeCache.txt" 2>/dev/null; then
+  CDR_RECONFIGURE="true"
+fi
+if [[ "${CLEAN_BUILD:-false}" == "true" || "$CDR_RECONFIGURE" == "true" || ! -d "$BUILD_DIR" ]]; then
   GENERATE_ARGS=("$TOOLCHAIN")
-  if [[ "${CLEAN_BUILD:-false}" == "true" ]]; then
+  if [[ "${CLEAN_BUILD:-false}" == "true" || "$CDR_RECONFIGURE" == "true" ]]; then
     GENERATE_ARGS+=("-f")
   fi
   GENERATE_ARGS+=(
@@ -214,6 +229,7 @@ if [[ "${CLEAN_BUILD:-false}" == "true" || ! -d "$BUILD_DIR" ]]; then
     "-DCMAKE_SYSROOT=$SYSROOT_DIR"
     "-DCMAKE_VERBOSE_MAKEFILE=ON"
   )
+  GENERATE_ARGS+=("-DNEUTRON2_CDR_TCP=$EXPECTED_CDR" "-DNEUTRON2_LOCAL_YAMCS=OFF")
   fprime-util generate "${GENERATE_ARGS[@]}"
 else
   echo "Reusing existing F Prime build cache: $BUILD_DIR"
@@ -244,9 +260,11 @@ EOF
 chmod +x "$CONTAINER_SCRIPT"
 
 docker run --rm \
+  -e CDR_TCP="$CDR_TCP" \
   -e CLEAN_BUILD="$CLEAN" \
   -e CLEAN_VENV="$CLEAN" \
   -v "$REPO_ROOT:/repo" \
+  -v "$SYSROOT_DIR:/repo/ArtemisRpiTeensy_N2/cross/pi-zero-w/sysroot:ro" \
   -v "$CONTAINER_SCRIPT:/tmp/run-build.sh:ro" \
   -w /repo/ArtemisRpiTeensy_N2 \
   "$IMAGE_TAG" \

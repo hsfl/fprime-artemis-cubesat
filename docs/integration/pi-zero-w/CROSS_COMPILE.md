@@ -172,3 +172,22 @@ Use this guide when you want the easiest safe path:
 - smoke test on the Pi with `/dev/null`
 
 Use the detailed handoff note if you need to understand why the toolchain was set up this way or how to debug a broken cross-build.
+
+## CDR TCP build using an existing sysroot
+
+On macOS, start Docker Desktop, then run from `ArtemisRpiTeensy_N2`:
+
+```bash
+./tools/docker_cross_compile_pi_zero_w.sh --cdr-tcp --local-only --skip-sync \
+  --sysroot /absolute/path/to/fprime-satnogs-comms-reference/tools/cross/sysroot
+```
+
+Windows developers use the same command inside WSL2 with Docker Desktop's WSL2
+integration enabled and a WSL-accessible absolute sysroot path.
+
+`--cdr-tcp` regenerates the cross-build cache when needed to select
+`NEUTRON2_CDR_TCP=ON` and `NEUTRON2_LOCAL_YAMCS=OFF`. The existing sysroot is
+mounted read-only into the container. This builds the current checkout, not an
+exact copy of a previously deployed release. `--local-only --skip-sync` avoids
+SSH, target deployment, and target execution. Keep the generated JSON dictionary
+paired with the executable when staging a release or configuring Yamcs.
