@@ -83,6 +83,14 @@ tools/yamcs/.venv/bin/python tools/yamcs/mode_cycle.py
 
 The script walks the demo modes ([MISSION_MODES.md](../architecture/MISSION_MODES.md)) through the Yamcs HTTP API. Part A runs one scheduled collection through Science Collection and Science Processing, opens and closes a downlink window with `missionApp.SET_MODE`, and checks the refusals for `SET_MODE SCIENCE_PROCESSING`, `SET_MODE SCIENCE_COLLECTION` and a downlink while a collection is queued. Part B enters SAFE from the ground, checks that commands are refused there, and leaves it. On this local build it also sends `missionApp.SIMULATE_SAFE_FAULT` (low power, latched), checks that the exit is blocked until `CLEAR_SAFE_LATCH` and the stability interval (default 10 s), then leaves SAFE. Part C sets `AUTO_RETURN_TO_BASE` to 1 for one collection, checks that MissionApp returns to `BASE` by itself after the stored product, and sets it back to 0. Part D checks the SAFE capture control: MissionApp's inhibit reaches PayloadManager before SAFE entry completes, `payloadManager.SCIENCE_CAPTURE`, `START_PAYLOAD_COLLECTION` and `SYNTHETIC_PASSTHROUGH` are refused at the one gate, a ScienceApp capture is refused there too, a queued collection never fires, and after SAFE a capture gives a stored product. Every step checks the `CdhCore.cmdDisp` result (`OpCodeCompleted` or `OpCodeError`) and the MissionApp, ScienceApp or PayloadManager events it must produce. It sets a one-minute simulated exposure with `scienceApp.CONFIGURE_CAPTURE_DURATION` (volatile). It saves one JSON record under the active `yamcs/run/<timestamp>/` directory. For the public simulator on the CDR TCP stack, pass `--dictionary <matching dictionary>`. That build refuses `SIMULATE_SAFE_FAULT`, and the script checks the refusal instead. This is local software evidence only.
 
+## State-of-health check through Yamcs
+
+```sh
+tools/yamcs/.venv/bin/python tools/yamcs/soh_check.py
+```
+
+The script checks `sohApp` through the Yamcs HTTP API: `EMIT_SOH_SNAPSHOT` gives one `Snapshot` event and a fresh `OverallHealth`. `SET_SOH_REPORTING ENABLED` gives `SohReportingChanged` and a report at once, and `DISABLED` stops reporting. `SOH_PERIOD_SECONDS` set to 0 is reported with `SohParameterRejected`. The unit tests check that the 10 s default stays in use. Both topologies connect `sohApp.run` to `rateGroup1` (1 Hz). Reporting stays off at start-up, so nothing extra goes down until `SET_SOH_REPORTING ENABLED`. Add `--expect-periodic` to also check that no report arrives while reporting is off, that one arrives every `SOH_PERIOD_SECONDS` while it is on, and that they stop after `DISABLED`. Leave it out for a build made before the connection. For the CDR TCP stack add `--dictionary <matching dictionary>`. Local software evidence only.
+
 ## Existing collection/file compatibility probe
 
 On a freshly started, otherwise idle local stack, run:
