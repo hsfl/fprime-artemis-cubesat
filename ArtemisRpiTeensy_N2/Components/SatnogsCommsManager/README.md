@@ -1,14 +1,9 @@
 # SatnogsCommsManager import
 
-Imported from `fprime-satnogs-comms-reference` commit
-`ef12c73c352c7e40512f4ec3ac8ba903e12b6fef`, component directory
-`FprimeSatnogsCommsReference/Components/SatnogsCommsManager`.
-The user validated the reference SPI/SDR/Yamcs loop; N2 integration remains to
-be verified. `SatnogsSpiProtocol.hpp` is copied unchanged from that source.
-
-This slice registers a component library only. No N2 instance, SPI device open,
-scheduler connection, or transport selection is added. CDR TCP remains selected
-by its existing build option.
+The default `ArtemisRpiTeensyDeployment` instantiates this manager and
+`Drv.LinuxSpiDriver`. No additional SatNOGS build option is required. Existing
+`NEUTRON2_CDR_TCP=ON` and `NEUTRON2_LOCAL_YAMCS=ON` selections retain their TCP
+and legacy local-emulation topologies respectively.
 
 ## Compatibility changes
 
@@ -18,17 +13,54 @@ by its existing build option.
 - Frame mode checks the deployment's 1024-byte TM size when enabled before task
   startup, allowing the library to compile under the legacy 128-byte TM profile.
 
-## Contract for the next integration slice
+## N2 deployment wiring
 
-Use the reference topology's framing connections, including transmit buffer
-return, receive allocation/deallocation and `comStatusOut` flow control. Wire
-`drvWriteRead` to `Drv.LinuxSpiDriver`; the reference uses bus 0, CE1, mode 0,
-1 MHz. Call `configureFrameTransport(true)` before starting tasks, then
-`notifyReady()` after startup. Schedule `drvRead` at the validated 1 Hz rate.
-Call `cleanup()` after tasks stop to return any retained transmit buffer.
+The default topology imports `ComCcsds.FramingSubtopology` and connects its
+framer/accumulator directly to this manager, including transmit buffer return,
+receive allocation/deallocation and `comStatusOut` flow control. The pinned N2
+framework uses component ports rather than the reference's topology port aliases.
+`drvWriteRead` connects to `satnogsSpiDriver.SpiWriteRead`.
+
+Startup enables frame transport and opens bus 0, CE1 (`/dev/spidev0.1`), mode 0,
+1 MHz before starting tasks; an SPI-open failure asserts. `notifyReady()` runs
+after task startup. `rateGroup1` services `drvRead` at 1 Hz. Shutdown calls
+`cleanup()` after tasks stop and before the communications buffer pool is freed.
+Stock ComCfg supplies 1024-byte TM frames; the existing LocalYamcsConfig supplies
+512-byte F Prime packet capacity. Receive pools are 2048/3000 bytes.
+
+The UART driver and mux retain PDU RPC on channel 2. CommsApp and
+PayloadDownlinkApp retain their storage request, transfer-status, mission-mode,
+health and scheduler connections. The legacy RFM23 driver is not instantiated.
+A TODO in the topology records the future PayloadDownlinkApp mission-data route
+through SatNOGS, pending firmware and matching FSW interface support. No payload
+packets are sent through SPI or the UART mux today.
+An explicit payload downlink attempt encounters the sender's existing missing-
+transport error rather than silently completing.
+
+The two legacy automatic science-downlink commands remain rejected before
+capture/token allocation until mission-data transport exists. Stock
+`FileHandling.fileDownlink.SendFile` remains available over the CCSDS SPI path.
+CommsApp radio status/control is unbound pending SatNOGS support; the retained
+TeensyTransportManager telemetry is not SatNOGS radio-link status.
 
 SPI v1 exchanges exactly 1028 bytes (4-byte envelope plus up to 1024 bytes).
 Each service tick sends one pending TM frame or an empty poll and may receive a
 TC frame. The 20 ms turnaround guard and lack of acknowledgments/retries are
 preserved; ready indicates buffer capacity, not delivery. Keep the Teensy/PDU
 UART path separate from this transport.
+
+## Build locally for Pi Zero W
+
+macOS (Docker), from `ArtemisRpiTeensy_N2`:
+
+```sh
+./tools/docker_cross_compile_pi_zero_w.sh --local-only
+```
+
+Windows: run the same command from WSL2 with Docker Desktop integration.
+The script explicitly disables the existing TCP/local options for the default
+SatNOGS build, including when reusing a CDR cache. A Pi Zero W sysroot must already
+exist; `--sysroot <path>` can select an existing one. This command does not deploy
+or run hardware. The old `-d /dev/null` smoke test only disables UART: this
+SatNOGS binary still requires a working SPI device at startup. Target deployment
+and RF testing require the applicable authorized runbook.
