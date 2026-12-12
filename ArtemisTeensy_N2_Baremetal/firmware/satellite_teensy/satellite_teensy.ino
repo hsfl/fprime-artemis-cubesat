@@ -18,7 +18,7 @@ static constexpr uint8_t RADIO_RX_ON_PIN = 30;
 static constexpr uint8_t RADIO_TX_ON_PIN = 31;
 #endif
 static constexpr uint8_t RPI_ENABLE_PIN = 36;
-static constexpr uint8_t TEENSY_LED_PIN = 13;
+// static constexpr uint8_t TEENSY_LED_PIN = 13;
 
 static constexpr uint32_t UART_BAUD = 115200;
 static constexpr uint32_t PDU_UART_BAUD = 9600;
@@ -27,7 +27,7 @@ static constexpr uint16_t RAW_UART_FLUSH_MS = 12;
 static constexpr uint8_t UPLINK_QUEUE_DEPTH = 32;
 static constexpr uint8_t DOWNLINK_QUEUE_DEPTH = 32;
 static constexpr uint32_t DEBUG_STATUS_PERIOD_MS = 1000;
-static constexpr uint32_t RADIO_TRAFFIC_LED_BLINK_MS = 60;
+// static constexpr uint32_t RADIO_TRAFFIC_LED_BLINK_MS = 60;
 static constexpr size_t RPI_UART_RX_BUFFER_SIZE = 4096;
 static constexpr uint16_t CCSDS_TM_FRAME_BYTES = 128;
 
@@ -62,6 +62,7 @@ RelayUartRf g_relay(Serial2, g_linkCounters, g_relayConfig, nullptr, &g_localRou
 RelayUartRf g_relay(Serial2, g_rfDriver, g_linkCounters, g_relayConfig, nullptr, &g_localRouter);
 #endif
 #if !defined(ARTEMIS_CDR_NO_RADIO)
+/* LED activity disabled: pin 13 is connected to the Pi SPI clock.
 static uint32_t g_radioTrafficLedUntilMs = 0;
 
 struct RadioTrafficSnapshot {
@@ -103,6 +104,7 @@ void updateRadioTrafficLed(uint32_t now) {
     digitalWrite(TEENSY_LED_PIN, HIGH);
   }
 }
+*/
 #endif
 
 void debugPrintCounters(const char* prefix) {
@@ -162,15 +164,24 @@ void setup() {
   // Match EPSCOR payload baseline: assert Pi power-enable at boot.
   pinMode(RPI_ENABLE_PIN, OUTPUT);
   digitalWrite(RPI_ENABLE_PIN, HIGH);
-  pinMode(TEENSY_LED_PIN, OUTPUT);
-  digitalWrite(TEENSY_LED_PIN, HIGH);
+
+  // pinMode(TEENSY_LED_PIN, OUTPUT);
+  // digitalWrite(TEENSY_LED_PIN, HIGH);
+  // pinMode(TEENSY_LED_PIN, OUTPUT);
+
+  // Teensy Pin 13 is also SPI CLCK for the Pi.
+  // We set it to INPUT to avoid driving the Pi SPI clock,
+  // which can cause issues for the Pi SPI interface when Pi is the master.
+  pinMode(13, INPUT);
+  
   if (watchdogReset) {
     Serial.println("[ArtemisTeensy] watchdog reset detected");
   }
   wdt_guard::begin();
   Serial.println("[ArtemisTeensy] hardware watchdog armed (12s)");
   Serial.println("[ArtemisTeensy] RPI power enable asserted (pin 36 HIGH)");
-  Serial.println("[ArtemisTeensy] LED asserted (pin 13 HIGH)");
+  // Serial.println("[ArtemisTeensy] LED asserted (pin 13 HIGH)");
+  Serial.println("[ArtemisTeensy] pin 13 INPUT (Pi SPI clock)");
 
   Serial2.addMemoryForRead(g_rpiUartRxBuffer, sizeof(g_rpiUartRxBuffer));
   Serial2.begin(UART_BAUD);
@@ -200,7 +211,7 @@ void loop() {
   const uint32_t now = millis();
 
 #if !defined(ARTEMIS_CDR_NO_RADIO)
-  updateRadioTrafficLed(now);
+  // updateRadioTrafficLed(now);
 #endif
 
   if ((now - lastDebugStatusMs) >= DEBUG_STATUS_PERIOD_MS) {
