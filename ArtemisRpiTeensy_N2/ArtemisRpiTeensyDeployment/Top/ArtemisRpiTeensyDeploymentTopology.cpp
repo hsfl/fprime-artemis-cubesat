@@ -16,6 +16,9 @@
 #include <Os/Task.hpp>
 #include <cstdio>
 #endif
+#ifdef NEUTRON2_SATNOGS
+#include <Drv/LinuxSpiDriver/LinuxSpiDriver.hpp>
+#endif
 #include <cstring>
 
 // Public functions for use in main program are namespaced with deployment module ArtemisRpiTeensyDeployment
@@ -95,11 +98,20 @@ void setupTopology(const TopologyState& state) {
 #endif
     // Project-specific component configuration. Function provided above. May be inlined, if desired.
     configureTopology();
+#ifdef NEUTRON2_SATNOGS
+    satnogsCommsManager.configureFrameTransport(true);
+    const bool spiOpened = satnogsSpiDriver.open(
+        0, 1, Drv::SPI_FREQUENCY_1MHZ, Drv::SPI_MODE_CPOL_LOW_CPHA_LOW);
+    FW_ASSERT(spiOpened);
+#endif
     // Autocoded parameter file read, then parameter loading. Functions provided by autocoder.
     readParameters();
     loadParameters();
     // Autocoded task kick-off (active components). Function provided by autocoder.
     startTasks(state);
+#ifdef NEUTRON2_SATNOGS
+    satnogsCommsManager.notifyReady();
+#endif
     // Initialize socket communication if and only if there is a valid specification
     if (useLinuxUartDriver(state.uartDevice)) {
         // UART driver uses a dedicated receive thread.
@@ -136,6 +148,11 @@ void teardownTopology(const TopologyState& state) {
 #ifdef NEUTRON2_CDR_TCP
     tcpServer.stop();
     (void)tcpServer.join();
+#endif
+
+#ifdef NEUTRON2_SATNOGS
+    // Return the retained TM buffer while the framing stack and its pool still exist.
+    satnogsCommsManager.cleanup();
 #endif
 
     // Resource deallocation
