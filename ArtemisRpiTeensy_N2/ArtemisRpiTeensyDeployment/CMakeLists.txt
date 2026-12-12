@@ -18,8 +18,10 @@ elseif (NEUTRON2_LOCAL_YAMCS)
     set(NEUTRON2_DEPLOYMENT_CONFIG LocalYamcsConfig)
     add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/LocalYamcsConfig/")
 else()
-    set(NEUTRON2_DEPLOYMENT_CONFIG RfMvpConfig)
-    add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/RfMvpConfig/")
+    # SatNOGS is the default transport, using stock 1024-byte CCSDS TM frames.
+    set(NEUTRON2_DEPLOYMENT_CONFIG LocalYamcsConfig)
+    add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/LocalYamcsConfig/")
+
 endif()
 add_fprime_subdirectory("${CMAKE_CURRENT_LIST_DIR}/Top/")
 

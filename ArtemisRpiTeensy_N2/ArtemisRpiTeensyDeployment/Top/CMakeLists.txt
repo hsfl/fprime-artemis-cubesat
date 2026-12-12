@@ -7,6 +7,8 @@ if (NOT DEFINED NEUTRON2_TOPOLOGY_INPUTS)
             "${CMAKE_CURRENT_LIST_DIR}/instances.cdr_tcp.fpp"
             "${CMAKE_CURRENT_LIST_DIR}/topology.cdr_tcp.fpp"
         )
+    elseif (NEUTRON2_LOCAL_YAMCS)
+        list(APPEND NEUTRON2_TOPOLOGY_INPUTS "${CMAKE_CURRENT_LIST_DIR}/topology.local_yamcs.fpp")
     else()
         list(APPEND NEUTRON2_TOPOLOGY_INPUTS "${CMAKE_CURRENT_LIST_DIR}/topology.fpp")
     endif()
