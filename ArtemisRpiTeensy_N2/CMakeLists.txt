@@ -7,7 +7,7 @@ cmake_minimum_required(VERSION 3.13)
 project(ArtemisRpiTeensy_N2 C CXX)
 
 # Enable a host-only configuration for Yamcs local testing. This is deliberately
-# opt-in so the default build retains the RF MVP sizing and behavior.
+# opt-in; the default deployment uses SatNOGS SPI.
 option(NEUTRON2_LOCAL_YAMCS "Build with local Yamcs command and UART capacity" OFF)
 option(NEUTRON2_CDR_TCP "Build the CDR CCSDS-over-TCP profile" OFF)
 if (NEUTRON2_LOCAL_YAMCS AND NEUTRON2_CDR_TCP)
@@ -16,6 +16,8 @@ elseif (NEUTRON2_LOCAL_YAMCS)
     add_compile_definitions(NEUTRON2_LOCAL_YAMCS)
 elseif (NEUTRON2_CDR_TCP)
     add_compile_definitions(NEUTRON2_CDR_TCP)
+else()
+    add_compile_definitions(NEUTRON2_SATNOGS)
 endif()
 
 # Pi Zero W (ARMv6) requires explicit CPU/FPU flags for ARM Linux builds.

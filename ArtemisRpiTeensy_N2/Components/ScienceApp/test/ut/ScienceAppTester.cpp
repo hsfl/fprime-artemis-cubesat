@@ -777,7 +777,7 @@ void ScienceAppTester::testScienceReadyWaitsForMatchingCommit() {
 }
 
 void ScienceAppTester::testCdrRejectsAutomaticDownlinkBeforeCaptureOrTokenAllocation() {
-#ifdef NEUTRON2_CDR_TCP
+#if defined(NEUTRON2_CDR_TCP) || defined(NEUTRON2_SATNOGS)
     constexpr U32 REJECT_CDR_AUTO_DOWNLINK_UNSUPPORTED = 3U;
     this->clearHistory();
 

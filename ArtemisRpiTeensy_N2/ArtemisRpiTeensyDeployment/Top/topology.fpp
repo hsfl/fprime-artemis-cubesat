@@ -1,9 +1,4 @@
 module ArtemisRpiTeensyDeployment {
-
-  # ----------------------------------------------------------------------
-  # Symbolic constants for port numbers
-  # ----------------------------------------------------------------------
-
   enum Ports_RateGroups {
     rateGroup1
     rateGroup2
@@ -11,15 +6,14 @@ module ArtemisRpiTeensyDeployment {
   }
 
   topology ArtemisRpiTeensyDeployment {
-
   # ----------------------------------------------------------------------
   # Subtopology imports
   # ----------------------------------------------------------------------
     import CdhCore.Subtopology
-    import ComCcsds.Subtopology
+    import ComCcsds.FramingSubtopology
     import DataProducts.Subtopology
     import FileHandling.Subtopology
-    
+
   # ----------------------------------------------------------------------
   # Instances used in the topology
   # ----------------------------------------------------------------------
@@ -37,20 +31,21 @@ module ArtemisRpiTeensyDeployment {
     instance scienceApp
     instance sohApp
     instance commsApp
-    instance epsManager
     instance payloadManager
+    instance payloadDriverNeutronSim
+    instance payloadDownlinkApp
+    instance epsManager
     instance adcsManager
     instance gpsManager
     instance storageManager
     instance thermalManager
-    instance payloadDownlinkApp
     instance epsDriverArtemis
-    instance payloadDriverNeutronSim
     instance adcsDriverD2S2
     instance gpsDriverArtemis
-    instance commsDriverTeensyRfm23
     instance thermalDriverArtemis
     instance uartChannelMux
+    instance satnogsCommsManager
+    instance satnogsSpiDriver
 
   # ----------------------------------------------------------------------
   # Pattern graph specifiers
@@ -82,7 +77,7 @@ module ArtemisRpiTeensyDeployment {
       # Router to Command Dispatcher
       ComCcsds.fprimeRouter.commandOut -> CdhCore.cmdDisp.seqCmdBuff
       CdhCore.cmdDisp.seqCmdStatus -> ComCcsds.fprimeRouter.cmdResponseIn
-      
+
     }
 
     connections ComCcsds_FileHandling {
@@ -96,24 +91,23 @@ module ArtemisRpiTeensyDeployment {
     }
 
     connections Communications {
-      # ComDriver buffer allocations
-      comDriver.allocate      -> ComCcsds.commsBufferManager.bufferGetCallee
-      comDriver.deallocate    -> ComCcsds.commsBufferManager.bufferSendIn
-      
-      # ComDriver <-> UART channel mux <-> ComStub (Uplink)
+      # Full TM/TC frames use SatNOGS SPI; return buffers and propagate capacity.
+      ComCcsds.framer.dataOut -> satnogsCommsManager.dataIn
+      satnogsCommsManager.dataReturnOut -> ComCcsds.framer.dataReturnIn
+      satnogsCommsManager.comStatusOut -> ComCcsds.framer.comStatusIn
+      satnogsCommsManager.dataOut -> ComCcsds.frameAccumulator.dataIn
+      ComCcsds.frameAccumulator.dataReturnOut -> satnogsCommsManager.dataReturnIn
+      satnogsCommsManager.bufferAllocate -> ComCcsds.commsBufferManager.bufferGetCallee
+      satnogsCommsManager.bufferDeallocate -> ComCcsds.commsBufferManager.bufferSendIn
+      satnogsCommsManager.drvWriteRead -> satnogsSpiDriver.SpiWriteRead
+
+      comDriver.allocate -> ComCcsds.commsBufferManager.bufferGetCallee
+      comDriver.deallocate -> ComCcsds.commsBufferManager.bufferSendIn
+
+      # The physical UART carries only Teensy-local RPC through mux channel 2.
       comDriver.$recv                      -> uartChannelMux.drvReceiveIn
       uartChannelMux.drvReceiveReturnOut   -> comDriver.recvReturnIn
-      uartChannelMux.ccsdsRecvOut          -> ComCcsds.comStub.drvReceiveIn
-      ComCcsds.comStub.drvReceiveReturnOut -> uartChannelMux.ccsdsRecvReturnIn
-      
-      # ComStub <-> UART channel mux <-> ComDriver (Downlink)
-      ComCcsds.comStub.drvSendOut -> uartChannelMux.ccsdsSendIn
       uartChannelMux.drvSendOut   -> comDriver.$send
-      comDriver.ready         -> ComCcsds.comStub.drvConnected
-
-      # Channel 1 carries generic payload blob packets outside CCSDS.
-      uartChannelMux.payloadRecvOut -> payloadDownlinkApp.packetIn
-      payloadDownlinkApp.packetOut -> uartChannelMux.payloadSendIn
     }
 
     connections FileHandling_DataProducts {
@@ -130,14 +124,14 @@ module ArtemisRpiTeensyDeployment {
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup1] -> rateGroup1.CycleIn
       rateGroup1.RateGroupMemberOut[0] -> CdhCore.tlmSend.Run
       rateGroup1.RateGroupMemberOut[1] -> FileHandling.fileDownlink.Run
-      # RF MVP: keep automatic downlink volume low; command-triggered paths remain active.
-      # rateGroup1.RateGroupMemberOut[2] -> systemResources.run
+      # Keep automatic downlink volume bounded; command-triggered paths remain active.
+      rateGroup1.RateGroupMemberOut[2] -> satnogsCommsManager.drvRead
       rateGroup1.RateGroupMemberOut[3] -> ComCcsds.comQueue.run
       rateGroup1.RateGroupMemberOut[4] -> ComCcsds.aggregator.timeout
       rateGroup1.RateGroupMemberOut[5] -> teensyTransportManager.run
       rateGroup1.RateGroupMemberOut[6] -> missionApp.run
+      # Tick the scheduled science path.
       rateGroup1.RateGroupMemberOut[7] -> payloadDownlinkApp.run
-      # RF MVP: tick the scheduled science path; keep higher-volume demo status loops off.
       rateGroup1.RateGroupMemberOut[8] -> scienceApp.run
       # rateGroup1.RateGroupMemberOut[9] -> sohApp.run
       # rateGroup1.RateGroupMemberOut[10] -> commsApp.run
@@ -147,11 +141,13 @@ module ArtemisRpiTeensyDeployment {
       rateGroup2.RateGroupMemberOut[0] -> cmdSeq.schedIn
       rateGroup2.RateGroupMemberOut[1] -> epsDriverArtemis.run
       rateGroup2.RateGroupMemberOut[2] -> payloadManager.run
-      rateGroup2.RateGroupMemberOut[3] -> payloadDriverNeutronSim.run
       # rateGroup2.RateGroupMemberOut[3] -> adcsManager.run
       # rateGroup2.RateGroupMemberOut[4] -> gpsManager.run
       rateGroup2.RateGroupMemberOut[5] -> storageManager.run
-      # rateGroup2.RateGroupMemberOut[6] -> thermalManager.run
+
+      # Query the PDU through UART mux channel 2; independent of SatNOGS SPI.
+      rateGroup2.RateGroupMemberOut[6] -> epsManager.run
+      # rateGroup2.RateGroupMemberOut[7] -> thermalManager.run
 
       # Rate group 3
       rateGroupDriver.CycleOut[Ports_RateGroups.rateGroup3] -> rateGroup3.CycleIn
@@ -172,10 +168,10 @@ module ArtemisRpiTeensyDeployment {
     connections MissionFlow {
       missionApp.collectionRequestOut -> scienceApp.requestIn
       missionApp.cancelRequestOut -> scienceApp.cancelRequestIn
+  # ----------------------------------------------------------------------
+  # Symbolic constants for port numbers
+  # ----------------------------------------------------------------------
       scienceApp.cancelReportOut -> missionApp.cancelReportIn
-      missionApp.captureControlOut -> payloadManager.captureControlIn
-      payloadManager.captureControlReportOut -> missionApp.captureControlReportIn
-      scienceApp.payloadRequestOut -> payloadManager.requestIn
       payloadManager.operationNoticeOut -> scienceApp.operationNoticeIn
       scienceApp.scienceProductOut -> storageManager.requestIn
       storageManager.productCommitOut -> scienceApp.productCommitIn
@@ -196,11 +192,6 @@ module ArtemisRpiTeensyDeployment {
       epsDriverArtemis.teensyRequestOut -> uartChannelMux.localSendIn
       uartChannelMux.localRecvOut -> epsDriverArtemis.teensyResponseIn
 
-      payloadManager.driverRequestOut -> payloadDriverNeutronSim.requestIn
-      payloadManager.simulationCaptureOptionsOut -> payloadDriverNeutronSim.simulationCaptureOptionsIn
-      payloadDriverNeutronSim.operationResponseOut -> payloadManager.driverOperationResultIn
-      payloadDriverNeutronSim.availabilityOut -> payloadManager.driverAvailabilityIn
-      payloadManager.driverPassthroughOut -> payloadDriverNeutronSim.passthroughIn
 
       adcsManager.driverRequestOut -> adcsDriverD2S2.requestIn
       adcsDriverD2S2.statusOut -> adcsManager.driverStatusIn
@@ -211,16 +202,6 @@ module ArtemisRpiTeensyDeployment {
       thermalManager.driverRequestOut -> thermalDriverArtemis.requestIn
       thermalDriverArtemis.statusOut -> thermalManager.driverStatusIn
 
-      commsApp.driverRequestOut -> commsDriverTeensyRfm23.requestIn
-      commsDriverTeensyRfm23.teensyRequestOut -> uartChannelMux.rfLocalSendIn
-      uartChannelMux.rfLocalRecvOut -> commsDriverTeensyRfm23.teensyResponseIn
-      commsDriverTeensyRfm23.rssiStatusOut -> commsApp.rssiStatusIn
-      commsDriverTeensyRfm23.statusOut[0] -> commsApp.driverStatusIn
-      commsDriverTeensyRfm23.statusOut[1] -> teensyTransportManager.driverStatusIn
-    }
-
-    connections TransportFlow {
-      teensyTransportManager.linkStatusOut -> commsApp.linkStatusIn
     }
 
     connections SoHInputs {
@@ -234,10 +215,20 @@ module ArtemisRpiTeensyDeployment {
       teensyTransportManager.sohStatusOut -> sohApp.statusIn[7]
     }
 
-    connections ArtemisRpiTeensyDeployment {
+    # TODO: Route PayloadDownlinkApp mission data through SatNOGS after the
+    # SatNOGS firmware and matching FSW interface support mission-data transport.
 
+    connections SimulatorPayload {
+      rateGroup2.RateGroupMemberOut[3] -> payloadDriverNeutronSim.run
+      scienceApp.payloadRequestOut -> payloadManager.requestIn
+      # Preserve MissionApp's payload capture gate.
+      missionApp.captureControlOut -> payloadManager.captureControlIn
+      payloadManager.captureControlReportOut -> missionApp.captureControlReportIn
+      payloadManager.driverRequestOut -> payloadDriverNeutronSim.requestIn
+      payloadManager.simulationCaptureOptionsOut -> payloadDriverNeutronSim.simulationCaptureOptionsIn
+      payloadDriverNeutronSim.operationResponseOut -> payloadManager.driverOperationResultIn
+      payloadDriverNeutronSim.availabilityOut -> payloadManager.driverAvailabilityIn
+      payloadManager.driverPassthroughOut -> payloadDriverNeutronSim.passthroughIn
     }
-
   }
-
 }

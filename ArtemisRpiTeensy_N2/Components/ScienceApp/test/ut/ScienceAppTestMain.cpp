@@ -67,7 +67,7 @@ TEST(Nominal, ScienceReadyWaitsForMatchingCommit) {
     tester.testScienceReadyWaitsForMatchingCommit();
 }
 
-#ifndef NEUTRON2_CDR_TCP
+#if !defined(NEUTRON2_CDR_TCP) && !defined(NEUTRON2_SATNOGS)
 TEST(Nominal, CollectAndDownlinkWaitsForValidatedCompletion) {
     Components::ScienceAppTester tester;
     tester.testCollectAndDownlinkWaitsForValidatedCompletion();

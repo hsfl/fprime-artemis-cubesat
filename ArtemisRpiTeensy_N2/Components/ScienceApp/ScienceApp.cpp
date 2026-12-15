@@ -386,7 +386,7 @@ void ScienceApp::SCIENCE_CAPTURE_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U32
 #endif
 
 void ScienceApp::COLLECT_AND_DOWNLINK_cmdHandler(FwOpcodeType opCode, U32 cmdSeq, U32 durationMinutes) {
-#ifdef NEUTRON2_CDR_TCP
+#if defined(NEUTRON2_CDR_TCP) || defined(NEUTRON2_SATNOGS)
     this->log_WARNING_LO_ScienceCommandRejected(REJECT_CDR_AUTO_DOWNLINK_UNSUPPORTED, opCode);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
     return;
@@ -404,7 +404,7 @@ void ScienceApp::COLLECT_AND_DOWNLINK_cmdHandler(FwOpcodeType opCode, U32 cmdSeq
 
 void ScienceApp::VERIFIED_COLLECT_AND_DOWNLINK_cmdHandler(FwOpcodeType opCode, U32 cmdSeq,
                                                            U32 verificationToken, U32 durationMinutes) {
-#ifdef NEUTRON2_CDR_TCP
+#if defined(NEUTRON2_CDR_TCP) || defined(NEUTRON2_SATNOGS)
     this->log_WARNING_LO_ScienceCommandRejected(REJECT_CDR_AUTO_DOWNLINK_UNSUPPORTED, opCode);
     this->cmdResponse_out(opCode, cmdSeq, Fw::CmdResponse::VALIDATION_ERROR);
     return;
