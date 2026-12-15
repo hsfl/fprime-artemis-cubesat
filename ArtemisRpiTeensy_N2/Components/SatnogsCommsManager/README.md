@@ -1,14 +1,21 @@
-# SatnogsCommsManager import
+# SatnogsCommsManager
 
 The default `ArtemisRpiTeensyDeployment` instantiates this manager and
 `Drv.LinuxSpiDriver`. No additional SatNOGS build option is required. Existing
 `NEUTRON2_CDR_TCP=ON` and `NEUTRON2_LOCAL_YAMCS=ON` selections retain their TCP
 and legacy local-emulation topologies respectively.
 
+## Verified bench status
+
+On December 14, 2026, validated successful end-to-end telemetry (TM)
+downlink and telecommand (TC) uplink through SatnogsCommsManager and the
+SatNOGS-COMMS RF/ground chain with hardware in the loop. TM and file transfer reached 
+the ground and TC reached the F′ deployment through the integrated path.
+
 ## Compatibility changes
 
 - Include paths use N2's `Components/` root; the `SatnogsComms` namespace stays.
-- The reference's Space Packet bench limits (6-byte header, 7–134-byte packet)
+- Space Packet bench limits (6-byte header, 7–134-byte packet)
   are component-local constants rather than additions to every N2 ComCfg.
 - Frame mode checks the deployment's 1024-byte TM size when enabled before task
   startup, allowing the library to compile under the legacy 128-byte TM profile.
@@ -18,7 +25,7 @@ and legacy local-emulation topologies respectively.
 The default topology imports `ComCcsds.FramingSubtopology` and connects its
 framer/accumulator directly to this manager, including transmit buffer return,
 receive allocation/deallocation and `comStatusOut` flow control. The pinned N2
-framework uses component ports rather than the reference's topology port aliases.
+framework uses component ports for these connections.
 `drvWriteRead` connects to `satnogsSpiDriver.SpiWriteRead`.
 
 Startup enables frame transport and opens bus 0, CE1 (`/dev/spidev0.1`), mode 0,
@@ -31,15 +38,18 @@ Stock ComCfg supplies 1024-byte TM frames; the existing LocalYamcsConfig supplie
 The UART driver and mux retain PDU RPC on channel 2. CommsApp and
 PayloadDownlinkApp retain their storage request, transfer-status, mission-mode,
 health and scheduler connections. The legacy RFM23 driver is not instantiated.
-A TODO in the topology records the future PayloadDownlinkApp mission-data route
-through SatNOGS, pending firmware and matching FSW interface support. No payload
-packets are sent through SPI or the UART mux today.
-An explicit payload downlink attempt encounters the sender's existing missing-
-transport error rather than silently completing.
+A TODO in the topology records the future custom PayloadDownlinkApp mission-data
+route through SatNOGS. That app has no connected packet transport; an explicit
+custom downlink attempt encounters its existing missing-transport error rather
+than silently completing.
 
 The two legacy automatic science-downlink commands remain rejected before
-capture/token allocation until mission-data transport exists. Stock
-`FileHandling.fileDownlink.SendFile` remains available over the CCSDS SPI path.
+capture/token allocation in the SatNOGS profile. Stock
+`FileHandling.fileDownlink.SendFile` is connected through the ComCcsds file queue
+and framer to this manager's SPI path, and can send retained payload files.
+It does not use PayloadDownlinkApp. Collect and wait for storage commit before
+issuing SendFile with the retained product's exact source path; verify the
+received file independently by size and hash.
 CommsApp radio status/control is unbound pending SatNOGS support; the retained
 TeensyTransportManager telemetry is not SatNOGS radio-link status.
 
