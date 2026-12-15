@@ -179,7 +179,7 @@ On macOS, start Docker Desktop, then run from `ArtemisRpiTeensy_N2`:
 
 ```bash
 ./tools/docker_cross_compile_pi_zero_w.sh --cdr-tcp --local-only --skip-sync \
-  --sysroot /absolute/path/to/fprime-satnogs-comms-reference/tools/cross/sysroot
+  --sysroot /absolute/path/to/pi-zero-w-sysroot
 ```
 
 Windows developers use the same command inside WSL2 with Docker Desktop's WSL2
